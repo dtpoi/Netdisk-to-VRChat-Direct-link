@@ -82,10 +82,10 @@ export async function handleVrchatMedia(
 
   const share = normalizeShareFn(requestUrl.searchParams.get("url"));
   if (!share) {
-    return errorResponse("请输入有效的六平台分享链接", 400);
+    return errorResponse("请输入有效的网盘分享链接", 400);
   }
 
-  const password = normalizePasswordFn(requestUrl.searchParams.get("pwd"));
+  const password = normalizePasswordFn(requestUrl.searchParams.get("pwd") || share.code);
   if (password == null) return errorResponse("提取码格式无效", 400);
 
   try {

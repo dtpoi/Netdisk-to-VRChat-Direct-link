@@ -128,10 +128,12 @@ export function normalizeShare(value) {
 
     const feijipanMatch = FEIJIPAN_SHARE_PATH_RE.exec(url.pathname);
     if (FEIJIPAN_HOSTS.has(url.hostname) && feijipanMatch) {
+      const code = url.searchParams.get("code");
       return {
         type: "feijipan",
         key: feijipanMatch[1],
         url: `${url.origin}/s/${feijipanMatch[1]}`,
+        ...(code ? { code } : {}),
       };
     }
   } catch {
@@ -705,6 +707,39 @@ function feijipanHeaders(referer = "https://www.feijipan.com/") {
   };
 }
 
+const FEIJIPAN_PAGE_SIZE = 60;
+const FEIJIPAN_PAGE_LIMIT = 20;
+
+async function firstFeijipanFolderFile(common, shareId, folderId) {
+  const query = new URLSearchParams(common);
+  query.set("shareId", shareId);
+  query.set("folderId", folderId);
+  query.set("limit", String(FEIJIPAN_PAGE_SIZE));
+  const seen = new Set();
+  for (let page = 1; page <= FEIJIPAN_PAGE_LIMIT; page++) {
+    // 小飞机的 offset 从第 1 页开始，按页递增。
+    query.set("offset", String(page));
+    const data = await fetchJson(
+      `${FEIJIPAN_API}/share/list?${query}`,
+      { method: "POST", headers: feijipanHeaders() },
+      "小飞机网盘"
+    );
+    if (data?.code !== 200) throw new Error(data?.msg || "小飞机文件夹读取失败");
+    if (!Array.isArray(data.list)) throw new Error("小飞机未返回文件夹列表");
+    const items = data.list;
+    const file = items.find((item) => item?.fileId && Number(item.fileType) !== 2);
+    if (file) return file;
+
+    const totalPages = Number(data.totalPage);
+    const hasMore = totalPages > 0 ? page < totalPages : items.length >= FEIJIPAN_PAGE_SIZE;
+    if (!items.length || !hasMore) throw new Error("小飞机分享的文件夹根目录下没有文件");
+    const signature = JSON.stringify(items.map((item) => item?.folderId));
+    if (seen.has(signature)) throw new Error("小飞机返回了重复的文件夹分页");
+    seen.add(signature);
+  }
+  throw new Error("小飞机文件夹前 20 页没有找到文件");
+}
+
 export async function resolveFeijipan(share, password) {
   const uuid = randomFeijipanUuid();
   const timestamp = await encryptFeijipanValue(Date.now());
@@ -729,7 +764,7 @@ export async function resolveFeijipan(share, password) {
     shareId: share.key,
     type: "0",
     offset: "1",
-    limit: "60",
+    limit: String(FEIJIPAN_PAGE_SIZE),
   })) {
     listQuery.set(name, value);
   }
@@ -743,49 +778,47 @@ export async function resolveFeijipan(share, password) {
     throw new Error(data?.msg || "小飞机分享无效、已过期或提取码错误");
   }
   const shareInfo = data?.list?.[0];
-  if (!shareInfo) throw new Error("小飞机分享无效、已过期或提取码错误");
-  const file = Array.isArray(shareInfo.fileList)
-    ? shareInfo.fileList.find((item) => item?.fileType !== 2)
-    : null;
-  if (!file) throw new Error("小飞机分享中没有可直接下载的根目录文件");
-
+  if (!shareInfo) throw new Error("小飞机返回了空列表，请检查分享链接和提取码");
+  const entries = Array.isArray(shareInfo.fileList) ? shareInfo.fileList : [];
+  const directFile = entries.find(
+    (item) => item && Number(item.fileType) !== 2 && (item.fileId || entries.length === 1)
+  );
+  let file = directFile;
+  if (!file) {
+    const folder = entries.find((item) => Number(item?.fileType) === 2 && item.folderId != null);
+    if (!folder) throw new Error("小飞机分享中没有文件");
+    file = await firstFeijipanFolderFile(common, share.key, folder.folderId);
+  }
   const fileId = String(file.fileId || String(shareInfo.fileIds || "").split(",", 1)[0]);
   if (!/^[A-Za-z0-9_-]+$/.test(fileId)) throw new Error("小飞机文件信息不完整");
 
-  const identities = [...new Set([shareInfo.userId, "null"].filter((value) => value != null).map(String))];
-  let lastMessage = "小飞机网盘没有返回下载直链";
-  for (const identity of identities) {
-    const now = Date.now();
-    const query = new URLSearchParams({
-      downloadId: await encryptFeijipanValue(`${fileId}|${identity}`),
-      enable: "1",
-      devType: "6",
-      uuid,
-      timestamp: await encryptFeijipanValue(now),
-      auth: await encryptFeijipanValue(`${fileId}|${now}`),
-      shareId: share.key,
-    });
-    const response = await fetch(`${FEIJIPAN_API}/file/redirect?${query}`, {
-      ...FETCH_OPTIONS,
-      headers: feijipanHeaders("https://www.feijix.com/"),
-      redirect: "manual",
-    });
-    const location = response.headers.get("location");
-    if (response.status >= 300 && response.status < 400 && location) {
-      return ensureHttpsUrl(new URL(location, FEIJIPAN_API).toString(), "小飞机网盘");
-    }
-    if (response.status === 403) {
-      lastMessage = "小飞机网盘拒绝了当前 EdgeOne 节点 IP";
-      continue;
-    }
-    try {
-      const errorData = JSON.parse(await response.text());
-      lastMessage = errorData?.msg || errorData?.message || lastMessage;
-    } catch {
-      lastMessage = `小飞机下载接口请求失败（HTTP ${response.status}）`;
-    }
+  const owner = String(file.userId ?? shareInfo.userId ?? "").trim();
+  if (!directFile && (!owner || owner === "null")) {
+    throw new Error("小飞机文件夹缺少分享者 ID");
   }
-  throw new Error(lastMessage);
+  const now = Date.now();
+  const query = new URLSearchParams({
+    downloadId: await encryptFeijipanValue(`${fileId}|${owner || "null"}`),
+    enable: "1",
+    devType: "6",
+    uuid,
+    timestamp: await encryptFeijipanValue(now),
+    auth: await encryptFeijipanValue(`${fileId}|${now}`),
+    shareId: share.key,
+  });
+  const response = await fetch(`${FEIJIPAN_API}/file/redirect?${query}`, {
+    ...FETCH_OPTIONS,
+    headers: feijipanHeaders("https://www.feijix.com/"),
+    redirect: "manual",
+  });
+  const location = response.headers.get("location")?.trim();
+  if (response.status >= 300 && response.status < 400 && location) {
+    return ensureHttpsUrl(new URL(location, FEIJIPAN_API).toString(), "小飞机网盘");
+  }
+  const error = await response.json().catch(() => null);
+  const reason = safeMessage(error?.msg || error?.message, "未返回下载地址");
+  const code = error?.code == null ? "" : `，错误码 ${error.code}`;
+  throw new Error(`小飞机网盘：${reason}（HTTP ${response.status}${code}）`);
 }
 
 function addSetCookiesToJar(rawHeader, jar) {
@@ -982,12 +1015,9 @@ export async function onRequestGet({ request }) {
   const requestUrl = new URL(request.url);
   const share = normalizeShare(requestUrl.searchParams.get("url"));
   if (!share) {
-    return errorResponse(
-      "请输入有效的 QQ闪传、iCloud、文叔叔、飞书、OneDrive 或小飞机分享链接",
-      400
-    );
+    return errorResponse("请输入有效的网盘分享链接", 400);
   }
-  const password = normalizePassword(requestUrl.searchParams.get("pwd"));
+  const password = normalizePassword(requestUrl.searchParams.get("pwd") || share.code);
   if (password == null) return errorResponse("提取码格式无效", 400);
 
   try {

@@ -18,26 +18,26 @@
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="zh_CN" />
     <meta property="og:site_name" content="直链解析" />
-    <meta property="og:title" content="直链解析｜多网盘分享链接转下载直链" />
-    <meta property="og:description" content="六种网盘分享链接转下载直链，另提供适合 VRChat 播放器的 .mp4 地址。" />
+    <meta property="og:title" content="直链解析" />
+    <meta property="og:description" content="从网盘分享链接获取下载地址和 VRChat 播放地址。" />
     <meta property="og:url" content="https://api.dtpoi.cn/" />
     <meta property="og:image" content="https://api.dtpoi.cn/assets/og-card.png" />
     <meta property="og:image:secure_url" content="https://api.dtpoi.cn/assets/og-card.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="直链解析：多网盘分享链接转下载直链" />
+    <meta property="og:image:alt" content="网盘直链解析" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="直链解析｜多网盘分享链接转下载直链" />
-    <meta name="twitter:description" content="六种网盘分享链接转直链，也可生成 VRChat 播放地址。" />
+    <meta name="twitter:title" content="直链解析" />
+    <meta name="twitter:description" content="从网盘分享链接获取下载地址和 VRChat 播放地址。" />
     <meta name="twitter:image" content="https://api.dtpoi.cn/assets/og-card.png" />
-    <meta name="twitter:image:alt" content="直链解析：多网盘分享链接转下载直链" />
+    <meta name="twitter:image:alt" content="网盘直链解析" />
     <title>直链解析</title>
     <link rel="canonical" href="https://api.dtpoi.cn/" />
     <link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon.png" />
     <link rel="shortcut icon" href="/assets/favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/assets/style.css?v=20261007-changelog" />
+    <link rel="stylesheet" href="/assets/style.css?v=20261220" />
   </head>
   <body>
     <div class="page-curtain" aria-hidden="true">
@@ -55,11 +55,6 @@
 
     <main>
       <section class="hero" id="resolver">
-        <div class="hero-kicker motion-fade">
-          <span>MULTI CLOUD SHARE</span>
-          <span>DIRECT LINK TOOL</span>
-        </div>
-
         <div class="hero-heading">
           <div class="hero-title" aria-label="直链解析">
             <h1 class="motion-title" data-motion-text="直链解析">直链解析</h1>
@@ -90,8 +85,8 @@
 
         <div class="hero-grid">
           <div class="hero-copy motion-fade">
-            <p class="lead">粘贴链接解析，即可获得直链地址。</p>
-            <p class="sublead">支持六种分享平台，可填入网盘提取码。仅对链接解析，本站不会存储文件。</p>
+            <p class="lead">粘贴网盘分享链接</p>
+            <p class="sublead">自动解析获取下载直链或 VRChat 可用的视频播放地址</p>
           </div>
 
           <div class="cat-scene motion-fade" aria-hidden="true">
@@ -118,10 +113,7 @@
         </div>
 
         <form id="resolve-form" class="resolver-form motion-fade" action="/do" method="get" novalidate>
-          <label for="share-url">
-            <span>分享链接</span>
-            <small>6 SERVICES / OPTIONAL CODE</small>
-          </label>
+          <label for="share-url">分享链接</label>
           <div class="input-row">
             <div class="field">
               <input
@@ -131,7 +123,7 @@
                 inputmode="url"
                 autocomplete="off"
                 spellcheck="false"
-                placeholder="粘贴网盘链接，也可以直接粘贴整段分享文字"
+                placeholder="粘贴链接或整段分享文字"
                 aria-describedby="message"
                 required
               />
@@ -164,8 +156,8 @@
           </div>
           <div class="smart-link-row">
             <div class="smart-link-content">
-              <span>智能直链 / SMART URL</span>
-              <code id="smart-url">粘贴受支持的分享链接后生成</code>
+              <span>智能直链</span>
+              <code id="smart-url">粘贴链接后显示智能直链</code>
             </div>
             <button id="copy-button" class="copy-link-button" type="button" disabled>
               <span>复制</span>
@@ -176,29 +168,29 @@
             <header class="vrchat-window-bar">
               <span class="vrchat-window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
               <strong id="vrchat-window-title">VRCHAT PLAYER</strong>
-              <small>6 平台通用</small>
+              <small>AVPro</small>
             </header>
             <div class="vrchat-window-body">
               <div class="vrchat-link-content">
-                <span>VRChat 播放地址 / AVPRO URL</span>
-                <code id="vrchat-url">粘贴受支持的分享链接后生成</code>
+                <span>VRChat 播放地址</span>
+                <code id="vrchat-url">粘贴链接后显示播放地址</code>
               </div>
               <button id="copy-vrchat-button" class="vrchat-copy-button" type="button" disabled>
                 <span>复制地址</span>
                 <i aria-hidden="true"></i>
               </button>
             </div>
-            <p>地址带 .mp4 后缀，支持 HEAD 探测。播放时会重新解析，避免使用过期直链。</p>
+            <p>将地址粘贴到 VRChat 播放器。每次播放时都会重新获取文件直链。</p>
           </section>
           <div id="message" class="message" aria-live="polite"></div>
           <div id="direct-result" class="direct-result" hidden>
             <div class="direct-result-content">
-              <span>已获取直链 / DIRECT URL</span>
+              <span>下载直链</span>
               <code id="direct-url"></code>
             </div>
             <div class="direct-result-actions">
               <button id="copy-direct-button" class="result-button" type="button">复制直链</button>
-              <a id="open-direct-link" class="result-button is-primary" href="#" target="_blank" rel="noreferrer">打开下载</a>
+              <a id="open-direct-link" class="result-button is-primary" href="#" target="_blank" rel="noreferrer">打开直链</a>
             </div>
           </div>
         </form>
@@ -211,38 +203,37 @@
 
       <section class="supported-section" id="supported" aria-labelledby="supported-title">
         <header class="supported-heading reveal">
-          <span class="section-index">01 / SUPPORTED</span>
-          <h2 id="supported-title">目前支持的<br />直链网盘</h2>
+          <h2 id="supported-title">支持的网盘</h2>
         </header>
         <ul class="supported-list">
           <li class="reveal">
             <a href="https://nutty.qq.com/nutty/ssr/26797.html" target="_blank" rel="noopener noreferrer" aria-label="打开 QQ闪传介绍">
-              <span>01</span><strong>QQ闪传</strong><small>qfile.qq.com</small><p class="supported-note">不限速；单文件最高 10 GB，14 天过期</p><i class="supported-arrow" aria-hidden="true">↗</i>
+              <strong>QQ闪传</strong><small>qfile.qq.com</small><p class="supported-note">不限速；单文件最高 10 GB，14 天过期</p><i class="supported-arrow" aria-hidden="true">↗</i>
             </a>
           </li>
           <li class="reveal">
             <a href="https://www.icloud.com.cn/iclouddrive/" target="_blank" rel="noopener noreferrer" aria-label="打开 iCloud Drive">
-              <span>02</span><strong>iCloud</strong><small>icloud.com.cn</small><p class="supported-note">免费账户含 5 GB 存储空间</p><i class="supported-arrow" aria-hidden="true">↗</i>
+              <strong>iCloud</strong><small>icloud.com.cn</small><p class="supported-note">免费账户含 5 GB 存储空间</p><i class="supported-arrow" aria-hidden="true">↗</i>
             </a>
           </li>
           <li class="reveal">
             <a href="https://www.wenshushu.cn/" target="_blank" rel="noopener noreferrer" aria-label="打开文叔叔">
-              <span>03</span><strong>文叔叔</strong><small>wss.ink</small><p class="supported-note">游客分享保留 24 小时，登录后保留 3 天；超过 500 MB 需付费下载</p><i class="supported-arrow" aria-hidden="true">↗</i>
+              <strong>文叔叔</strong><small>wss.ink</small><p class="supported-note">游客分享保留 24 小时，登录后保留 3 天；超过 500 MB 需付费下载</p><i class="supported-arrow" aria-hidden="true">↗</i>
             </a>
           </li>
           <li class="reveal">
             <a href="https://www.feishu.cn/" target="_blank" rel="noopener noreferrer" aria-label="打开飞书云盘">
-              <span>04</span><strong>飞书云盘</strong><small>feishu.cn</small><p class="supported-note">未认证：单文件 20 MB；团队认证：单文件 10 GB、总容量 100 GB</p><i class="supported-arrow" aria-hidden="true">↗</i>
+              <strong>飞书云盘</strong><small>feishu.cn</small><p class="supported-note">未认证：单文件 20 MB；团队认证：单文件 10 GB、总容量 100 GB</p><i class="supported-arrow" aria-hidden="true">↗</i>
             </a>
           </li>
           <li class="reveal">
             <a href="https://onedrive.live.com/" target="_blank" rel="noopener noreferrer" aria-label="打开 OneDrive">
-              <span>05</span><strong>OneDrive</strong><small>1drv.ms</small><p class="supported-note">中国大陆访问速度不稳定</p><i class="supported-arrow" aria-hidden="true">↗</i>
+              <strong>OneDrive</strong><small>1drv.ms</small><p class="supported-note">中国大陆访问速度不稳定</p><i class="supported-arrow" aria-hidden="true">↗</i>
             </a>
           </li>
           <li class="reveal">
             <a href="https://www.feijipan.com/" target="_blank" rel="noopener noreferrer" aria-label="打开小飞机网盘">
-              <span>06</span><strong>小飞机网盘</strong><small>feijipan.com</small><p class="supported-note">分享可设为永久；游客无法下载大文件</p><i class="supported-arrow" aria-hidden="true">↗</i>
+              <strong>小飞机网盘</strong><small>feijipan.com</small><p class="supported-note">分享可设为永久；游客无法下载大文件</p><i class="supported-arrow" aria-hidden="true">↗</i>
             </a>
           </li>
         </ul>
@@ -250,7 +241,6 @@
 
       <section class="process" id="how-it-works">
         <header class="section-heading reveal">
-          <span class="section-index">02 / PROCESS</span>
           <h2>HOW IT<br /><em>WORKS.</em></h2>
         </header>
 
@@ -259,23 +249,23 @@
             <span class="step-index">01</span>
             <div>
               <h3>粘贴分享链接</h3>
-              <p>识别平台和链接，必要时把提取码一起填上。</p>
+              <p>支持 QQ闪传、iCloud、文叔叔、飞书云盘、OneDrive 等 6 个平台。粘贴整段分享文字，页面会自动提取网盘链接。部分链接自带的提取码会自动填入。</p>
             </div>
             <span class="step-mark">PASTE</span>
           </li>
           <li class="step reveal">
             <span class="step-index">02</span>
             <div>
-              <h3>边缘实时解析</h3>
-              <p>EdgeOne Function 通过游客方式请求解析后计算，获取当前可用的文件地址。</p>
+              <h3>获取下载地址</h3>
+              <p>点「仅解析」查看直链。EdgeOne 以游客身份向网盘请求文件地址。</p>
             </div>
             <span class="step-mark">RESOLVE</span>
           </li>
           <li class="step reveal">
             <span class="step-index">03</span>
             <div>
-              <h3>跳转文件直链</h3>
-              <p>拿到直链后直接跳转；飞书文件由 EdgeOne 转发。</p>
+              <h3>下载文件</h3>
+              <p>点「解析并下载」开始下载。飞书文件由 EdgeOne 转发。</p>
             </div>
             <span class="step-mark">GO!</span>
           </li>
@@ -287,28 +277,32 @@
           <section class="changelog" aria-labelledby="changelog-title">
             <header class="changelog-heading">
               <h2 id="changelog-title">更新日志</h2>
-              <span>RECENT UPDATES</span>
             </header>
             <ol class="changelog-list">
               <li class="changelog-entry">
+                <time datetime="2026-12-20">2026.12.20</time>
+                <h3>解析优化</h3>
+                <p>改善了网盘解析方案和解析链接提取逻辑。</p>
+              </li>
+              <li class="changelog-entry">
                 <time datetime="2026-10-06">2026.10.06</time>
-                <h3>解析兼容更新</h3>
-                <p>补齐 QQ闪传旧页面解析、OneDrive 下载兼容和飞书文件夹分页。</p>
+                <h3>旧版分享链接与文件夹</h3>
+                <p>支持旧版 QQ闪传链接和 OneDrive 嵌入页下载。飞书文件夹支持分页查找。</p>
               </li>
               <li class="changelog-entry">
                 <time datetime="2026-07-14">2026.07.14</time>
-                <h3>平台与页面更新</h3>
-                <p>加入 OneDrive 和小飞机网盘，改善文字对比度、字体加载和静态资源缓存。</p>
+                <h3>新增网盘</h3>
+                <p>新增两个网盘。网页字体改用 WOFF2 格式。</p>
               </li>
             </ol>
           </section>
           <div class="api-copy">
-            <span class="section-index">03 / SMART URL</span>
-            <h2>ONE LINK.<br />ONE <em>CLICK.</em></h2>
+            <h2>直链解析<br /><em>接口</em></h2>
           </div>
           <div class="api-example">
-            <span>直链接口格式</span>
-            <code>api.dtpoi.cn/do?url=分享链接</code>
+            <span>智能直链接口</span>
+            <code>https://api.dtpoi.cn/do?url=分享链接</code>
+            <p>先对分享链接做 URL 编码。需要提取码时，在末尾加上 <code>&amp;pwd=提取码</code>。</p>
           </div>
         </div>
       </section>
@@ -319,7 +313,6 @@
         <img src="/assets/downloadlogo.png" width="128" height="128" alt="" />
       </a>
       <div class="footer-notes">
-        <p>文件内容由对应分享平台提供。本站仅做解析链接，不保存文件也不存在代理传输行为。</p>
         <p class="footer-links">
           <span>解析代码参考：</span><a href="https://github.com/qaiu/netdisk-fast-download" target="_blank" rel="noopener noreferrer">qaiu/netdisk-fast-download</a>
           <i aria-hidden="true">/</i>
@@ -340,6 +333,6 @@
     </button>
 
     <div id="stamp-layer" class="stamp-layer" aria-hidden="true"></div>
-    <script src="/assets/app.js" defer></script>
+    <script src="/assets/app.js?v=20261220" defer></script>
   </body>
 </html>

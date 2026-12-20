@@ -90,7 +90,11 @@ function detectShare(value = input.value) {
       FEIJIPAN_HOSTS.has(url.hostname) &&
       /^\/s\/[A-Za-z0-9_-]+$/.test(url.pathname)
     ) {
-      return { platform: "小飞机网盘", url: `${url.origin}${url.pathname}` };
+      return {
+        platform: "小飞机网盘",
+        url: `${url.origin}${url.pathname}`,
+        code: url.searchParams.get("code") || "",
+      };
     }
   } catch {
     return null;
@@ -127,21 +131,25 @@ function currentVrchatUrl() {
 
 function updateVrchatUrl() {
   const vrchatUrl = currentVrchatUrl();
-  vrchatUrlOutput.textContent = vrchatUrl || "粘贴受支持的分享链接后生成";
+  vrchatUrlOutput.textContent = vrchatUrl || "粘贴链接后显示播放地址";
   vrchatUrlOutput.dataset.ready = vrchatUrl ? "true" : "false";
   copyVrchatButton.disabled = !vrchatUrl;
 }
 
+let autoCodeSource = "";
+
 function updateSmartUrl() {
   const smartUrl = currentSmartUrl();
-  smartUrlOutput.textContent = smartUrl || "粘贴受支持的分享链接后生成";
+  smartUrlOutput.textContent = smartUrl || "粘贴链接后显示智能直链";
   smartUrlOutput.dataset.ready = smartUrl ? "true" : "false";
   copyButton.disabled = !smartUrl;
 
   if (input.value.trim() && !smartUrl) {
-    showMessage("这个链接暂不支持。可用平台见下方列表。", "info");
+    showMessage("未识别到网盘分享链接。", "info");
   } else if (smartUrl) {
-    showMessage(`${detectShare().platform} 链接已识别。`, "success");
+    const share = detectShare();
+    const hint = autoCodeSource ? "，已填入提取码" : "";
+    showMessage(`已识别 ${share.platform} 链接${hint}。`, "success");
   } else if (!input.value.trim()) {
     showMessage("");
   }
@@ -157,7 +165,7 @@ function showMessage(text, kind = "info") {
 function validate() {
   const share = detectShare();
   if (!share) {
-    showMessage("请粘贴下方六个平台中的分享链接。", "error");
+    showMessage("请粘贴有效的网盘分享链接。", "error");
     input.focus();
     return null;
   }
@@ -195,7 +203,7 @@ function playDownloadMotion() {
 function createStamp(x, y, forcedText) {
   if (reducedMotion.matches || !stampLayer) return;
 
-  const labels = ["GOOD!", "LINK", "✦", "READY", "GO!"];
+  const labels = ["LINK", "✦", "URL"];
   const label = forcedText || labels[Math.floor(Math.random() * labels.length)];
   const stamp = document.createElement("span");
   stamp.className = `motion-stamp${label === "✦" ? " is-spark" : ""}`;
@@ -270,6 +278,11 @@ form.addEventListener("submit", async (event) => {
   if (!share) return;
   const shouldDownload = event.submitter?.value !== "parse";
 
+  const password = passwordInput.value.trim();
+  if (password.length > 64 || /[\u0000-\u001f\u007f]/.test(password)) {
+    showMessage("提取码格式无效。", "error");
+    return;
+  }
   input.value = share.url;
   if (shouldDownload) playDownloadMotion();
   showMessage(`正在解析 ${share.platform} 链接…`);
@@ -286,7 +299,6 @@ form.addEventListener("submit", async (event) => {
   try {
     const apiUrl = new URL("/do", location.origin);
     apiUrl.searchParams.set("url", share.url);
-    const password = passwordInput.value.trim();
     if (password) apiUrl.searchParams.set("pwd", password);
     apiUrl.searchParams.set("format", "json");
 
@@ -300,17 +312,17 @@ form.addEventListener("submit", async (event) => {
     }
 
     showDirectResult(data.directUrl);
-    const transportHint = data.transport === "edge-stream" ? "，由 EdgeOne 实时转发" : "";
+    const transportHint = data.transport === "edge-stream" ? "飞书文件由 EdgeOne 转发。" : "";
     if (shouldDownload) {
       startDownload(data.directUrl);
-      showMessage(`${data.service} 直链已获取，下载已开始${transportHint}。`, "success");
+      showMessage(`已请求下载。${transportHint}`, "success");
     } else {
-      showMessage(`${data.service} 直链已获取${transportHint}。`, "success");
+      showMessage(`${data.service} 解析完成。${transportHint}`, "success");
     }
     const rect = resolveButton.getBoundingClientRect();
     createStamp(rect.left + rect.width / 2, rect.top, "READY");
   } catch (error) {
-    showMessage(error?.message || "直链解析失败，请稍后重试。", "error");
+    showMessage(error?.message || "直链解析失败。", "error");
   } finally {
     parseOnlyButton.disabled = false;
     resolveButton.disabled = false;
@@ -328,7 +340,7 @@ copyButton.addEventListener("click", async () => {
     await navigator.clipboard.writeText(smartUrl);
     showMessage("智能直链已复制。", "success");
     const rect = copyButton.getBoundingClientRect();
-    createStamp(rect.left + rect.width / 2, rect.top, "GOOD!");
+    createStamp(rect.left + rect.width / 2, rect.top, "COPIED");
   } catch {
     const range = document.createRange();
     const selection = window.getSelection();
@@ -346,7 +358,7 @@ copyVrchatButton.addEventListener("click", async () => {
     await navigator.clipboard.writeText(vrchatUrl);
     showMessage("VRChat 播放地址已复制。", "success");
     const rect = copyVrchatButton.getBoundingClientRect();
-    createStamp(rect.left + rect.width / 2, rect.top, "READY");
+    createStamp(rect.left + rect.width / 2, rect.top, "COPIED");
   } catch {
     const range = document.createRange();
     const selection = window.getSelection();
@@ -359,10 +371,20 @@ copyVrchatButton.addEventListener("click", async () => {
 
 input.addEventListener("input", () => {
   hideDirectResult();
+  const share = detectShare();
+  if (autoCodeSource && (share?.url !== autoCodeSource || share?.code !== passwordInput.value)) {
+    passwordInput.value = "";
+    autoCodeSource = "";
+  }
+  if (share?.code && !passwordInput.value.trim()) {
+    passwordInput.value = share.code;
+    autoCodeSource = share.url;
+  }
   updateSmartUrl();
 });
 
 passwordInput.addEventListener("input", () => {
+  autoCodeSource = "";
   hideDirectResult();
   updateSmartUrl();
 });
