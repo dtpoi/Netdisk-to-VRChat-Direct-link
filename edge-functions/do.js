@@ -244,6 +244,16 @@ function ensureHttpsUrl(value, serviceName) {
   }
 }
 
+function validQqFileId(id) {
+  return typeof id === "string" && id.length <= 1024 &&
+    /^[A-Za-z0-9_+/-]+={0,2}$/.test(id) && id !== "null" && id !== "undefined";
+}
+
+function sameQqFile(file, candidate) {
+  if (file.srv_fileid) return file.srv_fileid === candidate.srv_fileid;
+  return Boolean(file.name && file.name === candidate.name);
+}
+
 async function firstQqFile(filesetId, shareUrl) {
   const listData = await postJson(
     QQ_GET_FILE_LIST_API,
@@ -278,26 +288,48 @@ async function firstQqFile(filesetId, shareUrl) {
   const files = listData?.data?.file_lists?.[0]?.file_list;
   if (!Array.isArray(files)) throw new Error("QQ 响应中没有文件列表");
 
-  const file = files.find(
-    (item) => !item?.is_dir && typeof item?.physical?.id === "string"
-  );
+  const file = files.find((item) => item && !item.is_dir && (item.physical || item.srv_fileid));
   if (!file) throw new Error("QQ 分享中没有可直接下载的根目录文件");
   return file;
 }
 
-function legacyQqFile(html, pageTitle) {
-  // QQscTool keeps this fallback for older single-file Nuxt pages.
-  const start = html.indexOf('"download_limit_status"');
-  if (start < 0) return null;
-  const marker = '},"';
-  const markerIndex = html.indexOf(marker, start);
-  if (markerIndex < 0) return null;
-  const idStart = markerIndex + marker.length;
-  const idEnd = html.indexOf('"', idStart);
-  if (idEnd < 0) return null;
-  const id = html.slice(idStart, idEnd);
-  if (!id || id.length > 1024 || /[\s<>]/.test(id)) return null;
-  return { physical: { id }, name: pageTitle };
+function qqPageFile(html, filesetId, previous) {
+  const payload = /<script\b[^>]*\bid=["']__NUXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i.exec(html);
+  if (!payload) {
+    // Older single-file pages have no Nuxt reference table.
+    const id = /"download_limit_status"\s*:\s*\d+\s*\}\s*,\s*"([^"]+)"/.exec(html)?.[1];
+    return !previous && validQqFileId(id) ? { physical: { id } } : null;
+  }
+  let table;
+  try {
+    table = JSON.parse(payload[1]);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(table)) return null;
+  // Nuxt stores each property as an index. The next string may be a thumbnail or a filename.
+  const read = (index) => Number.isInteger(index) && index >= 0 ? table[index] : undefined;
+  for (const group of table) {
+    const entries = read(group?.file_list);
+    if (!Array.isArray(entries) || read(group.parent_id)) continue;
+    for (const ref of entries) {
+      const item = read(ref);
+      if (!item || read(item.is_dir) || read(item.parent_id)) continue;
+      const set = read(item.fileset_id);
+      if (filesetId && set && set !== filesetId) continue;
+      const physical = read(item.physical);
+      const id = read(physical?.id);
+      if (!validQqFileId(id)) continue;
+      const name = read(item.name);
+      const file = {
+        physical: { id },
+        name: typeof name === "string" ? name : "",
+        srv_fileid: read(item.srv_fileid),
+      };
+      if (!previous || sameQqFile(previous, file)) return file;
+    }
+  }
+  return null;
 }
 
 export async function resolveQqsc(shareUrl) {
@@ -323,17 +355,53 @@ export async function resolveQqsc(shareUrl) {
     try {
       file = await firstQqFile(filesetId, shareUrl);
     } catch (error) {
-      file = legacyQqFile(html, pageTitle);
+      file = qqPageFile(html, filesetId);
       if (!file) throw error;
     }
+    if (!validQqFileId(file.physical?.id)) {
+      file = qqPageFile(html, filesetId, file);
+      if (!file) throw new Error("QQ闪传未返回有效的文件 ID，请稍后重试");
+    }
   } else {
-    file = legacyQqFile(html, pageTitle);
+    file = qqPageFile(html, filesetId);
     if (!file) throw new Error("QQ 分享链接无效、已过期，或页面结构已经变化");
   }
 
-  const physicalId = file.physical.id;
+  let downloadData = await requestQqDownload(file.physical.id, shareUrl);
+  if (qqIdRejected(downloadData)) {
+    let alternate = qqPageFile(html, filesetId, file);
+    if (filesetId && (!alternate || alternate.physical.id === file.physical.id)) {
+      const fresh = await firstQqFile(filesetId, shareUrl);
+      if (sameQqFile(file, fresh) && validQqFileId(fresh.physical?.id)) alternate = fresh;
+    }
+    if (alternate && alternate.physical.id !== file.physical.id) {
+      downloadData = await requestQqDownload(alternate.physical.id, shareUrl);
+    }
+    if (qqIdRejected(downloadData)) throw new Error("QQ闪传未能确认文件 ID，请稍后重试");
+  }
+  if (downloadData?.retcode !== 0) {
+    throw new Error(downloadData?.message || "QQ 下载直链获取失败");
+  }
+
+  const directUrl = downloadData?.data?.download_rsp?.[0]?.url;
+  if (!directUrl || directUrl.startsWith("&filename=")) {
+    throw new Error("QQ 文件不可下载或已被限制");
+  }
+
   const fileName = file.name || pageTitle || "qqsc-download";
-  const downloadData = await postJson(
+  const safeUrl = ensureHttpsUrl(directUrl, "QQ");
+  const separator = safeUrl.includes("?") ? "&" : "?";
+  return `${safeUrl}${separator}filename=${encodeURIComponent(fileName)}`;
+}
+
+const QQ_ID_ERROR = /IndexNode|file_uuid|FileUuid/i;
+
+function qqIdRejected(data) {
+  return data?.retcode !== 0 && QQ_ID_ERROR.test(data?.message || data?.error?.message || "");
+}
+
+function requestQqDownload(physicalId, shareUrl) {
+  return postJson(
     QQ_BATCH_DOWNLOAD_API,
     {
       req_head: { agent: 8 },
@@ -357,20 +425,11 @@ export async function resolveQqsc(shareUrl) {
       }),
     },
     "QQ"
-  );
-
-  if (downloadData?.retcode !== 0) {
-    throw new Error(downloadData?.message || "QQ 下载直链获取失败");
-  }
-
-  const directUrl = downloadData?.data?.download_rsp?.[0]?.url;
-  if (!directUrl || directUrl.startsWith("&filename=")) {
-    throw new Error("QQ 文件不可下载或已被限制");
-  }
-
-  const safeUrl = ensureHttpsUrl(directUrl, "QQ");
-  const separator = safeUrl.includes("?") ? "&" : "?";
-  return `${safeUrl}${separator}filename=${encodeURIComponent(fileName)}`;
+  ).catch((error) => {
+    // HTTP 400 and HTTP 200 can both carry QQ's validation error.
+    if (QQ_ID_ERROR.test(error.message)) return { retcode: -1, message: error.message };
+    throw error;
+  });
 }
 
 async function resolveIcloud(key) {
